@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Expense Tracker — Финансовый помощник (₸ Тенге + динамические категории)</title>
+    <!-- Chart.js CDN для круговой диаграммы -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        /* ---------- GLOBAL CSS VARIABLES (UI KIT) ---------- */
+        :root {
+            --bg-page: #f7f9fc;
+            --bg-surface: #ffffff;
+            --bg-card: #ffffff;
+            --text-primary: #1a2634;
+            --text-secondary: #5b6e8c;
+            --border-light: #e2e8f0;
+            --income-color: #2ecc71;
+            --expense-color: #e74c3c;
+            --primary-color: #4361ee;
+            --primary-hover: #3a56d4;
+            --shadow-sm: 0 8px 20px rgba(0, 0, 0, 0.03), 0 2px 6px rgba(0, 0, 0, 0.05);
+            --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+            --transition: all 0.2s ease;
+            --border-radius: 20px;
+            --border-radius-sm: 16px;
+        }
+
+        body.dark {
+            --bg-page: #0f172a;
+            --bg-surface: #1e293b;
+            --bg-card: #1e2a3a;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --border-light: #334155;
+            --shadow-sm: 0 8px 20px rgba(0, 0, 0, 0.4);
+            --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif;
+        }
+
+        body {
+            background: var(--bg-page);
+            color: var(--text-primary);
+            transition: background 0.3s, color 0.2s;
+            padding: 24px 20px;
+            min-height: 100vh;
+        }
+
+        .app {
+            max-width: 1280px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-rows: auto 1fr;
+            gap: 28px;
+        }
+
+        .header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            background: var(--bg-surface);
+            padding: 16px 24px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .logo {
+            font-weight: 700;
+            font-size: 1.5rem;
+            background: linear-gradient(135deg, var(--primary-color), #8b5cf6);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+        }
+
+        .controls {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .button {
+            background: var(--primary-color);
+            border: none;
+            padding: 8px 18px;
+            border-radius: 40px;
+            font-weight: 600;
+            color: white;
+            cursor: pointer;
+            transition: var(--transition);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+        }
+
+        .button:hover {
+            background: var(--primary-hover);
+            transform: translateY(-1px);
+        }
+
+        .button--outline {
+            background: transparent;
+            border: 1px solid var(--border-light);
+            color: var(--text-primary);
+        }
+
+        .button--outline:hover {
+            background: var(--bg-page);
+            border-color: var(--primary-color);
+        }
+
+        .icon-btn {
+            background: transparent;
+            border: none;
+            font-size: 1.3rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            transition: var(--transition);
+            padding: 6px;
+            border-radius: 40px;
+        }
+
+        .icon-btn:hover {
+            color: var(--primary-color);
+            background: var(--bg-page);
+        }
+
+        .screen {
+            transition: opacity 0.25s ease;
+        }
+
+        .screen--hidden {
+            display: none;
+        }
+
+        .balance-card {
+            background: var(--bg-card);
+            border-radius: var(--border-radius);
+            padding: 28px 24px;
+            text-align: center;
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 28px;
+            border: 1px solid var(--border-light);
+        }
+
+        .balance-label {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+        }
+
+        .balance-amount {
+            font-size: 3rem;
+            font-weight: 800;
+            margin: 12px 0;
+            word-break: break-word;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 24px;
+            margin-bottom: 32px;
+        }
+
+        .chart-card, .recent-card {
+            background: var(--bg-card);
+            border-radius: var(--border-radius-sm);
+            padding: 20px;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid var(--border-light);
+            transition: var(--transition);
+        }
+
+        .card-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .transaction-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 360px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .transaction-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 12px;
+            background: var(--bg-surface);
+            border-radius: 14px;
+            border-left: 4px solid;
+            transition: var(--transition);
+            animation: fadeSlide 0.25s ease;
+        }
+
+        @keyframes fadeSlide {
+            from {
+                opacity: 0;
+                transform: translateX(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .transaction-info {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .transaction-title {
+            font-weight: 600;
+        }
+
+        .transaction-meta {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            display: flex;
+            gap: 12px;
+        }
+
+        .transaction-amount {
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        .income {
+            border-left-color: var(--income-color);
+        }
+        .expense {
+            border-left-color: var(--expense-color);
+        }
+
+        .delete-btn {
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            padding: 6px 8px;
+            border-radius: 30px;
+            transition: 0.2s;
+        }
+
+        .delete-btn:hover {
+            background: rgba(231, 76, 60, 0.15);
+            color: var(--expense-color);
+            transform: scale(1.05);
+        }
+
+        .form-card {
+            background: var(--bg-card);
+            border-radius: var(--border-radius);
+            padding: 28px;
+            max-width: 560px;
+            margin: 0 auto;
+            border: 1px solid var(--border-light);
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px 14px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 14px;
+            color: var(--text-primary);
+            font-size: 1rem;
+            transition: 0.2s;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.2);
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 14px;
+            margin-top: 28px;
+        }
+
+        .currency-select {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            padding: 6px 12px;
+            border-radius: 40px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 16px;
+            }
+            .transaction-item {
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            .transaction-item {
+                width: 100%;
+            }
+            .balance-amount {
+                font-size: 2.2rem;
+            }
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            .header {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .controls {
+                justify-content: space-between;
+            }
+        }
+
+        .transaction-list::-webkit-scrollbar {
+            width: 5px;
+        }
+        .transaction-list::-webkit-scrollbar-track {
+            background: var(--border-light);
+            border-radius: 10px;
+        }
+        .transaction-list::-webkit-scrollbar-thumb {
+            background: var(--primary-color);
+            border-radius: 10px;
+        }
+
+        canvas {
+            max-height: 260px;
+            margin: 0 auto;
+        }
+
+        .empty-message {
+            text-align: center;
+            color: var(--text-secondary);
+            padding: 32px;
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <header class="header">
+        <div class="logo">💰 ExpenseTracker</div>
+        <div class="controls">
+            <select id="currencySwitcher" class="currency-select" aria-label="Валюта">
+                <option value="USD">USD $</option>
+                <option value="EUR">EUR €</option>
+                <option value="RUB">RUB ₽</option>
+                <option value="KZT">KZT ₸</option>
+            </select>
+            <button id="themeToggle" class="icon-btn" aria-label="Тёмная тема">🌙</button>
+            <button id="showAddBtn" class="button">+ Добавить</button>
+        </div>
+    </header>
+
+    <!-- ГЛАВНЫЙ ЭКРАН -->
+    <div id="mainScreen" class="screen">
+        <div class="balance-card">
+            <div class="balance-label">Общий баланс</div>
+            <div class="balance-amount" id="balanceDisplay">$0.00</div>
+            <small style="color: var(--text-secondary)">в выбранной валюте (курс онлайн)</small>
+        </div>
+
+        <div class="stats-grid">
+            <div class="chart-card">
+                <div class="card-title">📊 Расходы по категориям</div>
+                <canvas id="expenseChart" width="400" height="300" style="width:100%; max-width:400px; margin:0 auto"></canvas>
+            </div>
+            <div class="recent-card">
+                <div class="card-title">🕒 Последние операции</div>
+                <div id="transactionsContainer" class="transaction-list">
+                    <div class="empty-message">Нет транзакций. Добавьте первую!</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ЭКРАН ДОБАВЛЕНИЯ -->
+    <div id="addScreen" class="screen screen--hidden">
+        <div class="form-card">
+            <h2 style="margin-bottom: 20px;">✏️ Новая транзакция</h2>
+            <form id="transactionForm">
+                <div class="form-group">
+                    <label>Название *</label>
+                    <input type="text" id="txTitle" placeholder="Например: Такси, Зарплата" required>
+                </div>
+                <div class="form-group">
+                    <label>Сумма (USD) *</label>
+                    <input type="number" id="txAmount" step="0.01" placeholder="0.00" required>
+                </div>
+                <div class="form-group">
+                    <label>Тип</label>
+                    <select id="txType">
+                        <option value="expense">📉 Расход</option>
+                        <option value="income">📈 Доход</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Категория</label>
+                    <select id="txCategory">
+                        <!-- динамически заполняется через JS -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Дата</label>
+                    <input type="date" id="txDate">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="button">Сохранить</button>
+                    <button type="button" id="cancelAddBtn" class="button button--outline">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---------- STATE MANAGEMENT ----------
+    let transactions = [];
+    let expenseChartInstance = null;
+    let currentRates = { USD: 1, EUR: 1, RUB: 1, KZT: 460 };
+    let displayCurrency = 'USD';
+
+    // ----- КАТЕГОРИИ: РАСХОДЫ и ДОХОДЫ -----
+    const EXPENSE_CATEGORIES = [
+        { value: "Еда", label: "🍔 Еда" },
+        { value: "Транспорт", label: "🚗 Транспорт" },
+        { value: "Развлечения", label: "🎬 Развлечения" },
+        { value: "Здоровье", label: "💊 Здоровье" },
+        { value: "Жилье", label: "🏠 Жилье" },
+        { value: "Прочее", label: "📦 Прочее" }
+    ];
+
+    const INCOME_CATEGORIES = [
+        { value: "Зарплата", label: "💼 Зарплата" },
+        { value: "Фриланс", label: "💻 Фриланс" },
+        { value: "Подарок", label: "🎁 Подарок" },
+        { value: "Проценты", label: "📈 Проценты" },
+        { value: "Кэшбэк", label: "🔄 Кэшбэк" },
+        { value: "Другое", label: "✨ Другое" }
+    ];
+
+    // Функция обновления select категорий в зависимости от типа
+    function updateCategorySelectByType(type) {
+        const categorySelect = document.getElementById('txCategory');
+        if (!categorySelect) return;
+        const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+        categorySelect.innerHTML = '';
+        categories.forEach(cat => {
+            const option = document.createElement('option');
+            option.value = cat.value;
+            option.textContent = cat.label;
+            categorySelect.appendChild(option);
+        });
+    }
+
+    // DOM элементы
+    const mainScreen = document.getElementById('mainScreen');
+    const addScreen = document.getElementById('addScreen');
+    const showAddBtn = document.getElementById('showAddBtn');
+    const cancelAddBtn = document.getElementById('cancelAddBtn');
+    const transactionForm = document.getElementById('transactionForm');
+    const transactionsContainer = document.getElementById('transactionsContainer');
+    const balanceSpan = document.getElementById('balanceDisplay');
+    const currencySwitcher = document.getElementById('currencySwitcher');
+    const themeToggle = document.getElementById('themeToggle');
+    const txTypeSelect = document.getElementById('txType');
+
+    // Слушатель изменения типа -> перерисовка категорий
+    if (txTypeSelect) {
+        txTypeSelect.addEventListener('change', (e) => {
+            updateCategorySelectByType(e.target.value);
+        });
+    }
+
+    // Форматирование суммы с валютой
+    function formatMoney(amountUSD, currency = displayCurrency) {
+        if (!currentRates[currency]) return `${amountUSD.toFixed(2)} USD`;
+        const converted = amountUSD * currentRates[currency];
+        const symbols = { USD: '$', EUR: '€', RUB: '₽', KZT: '₸' };
+        const sym = symbols[currency] || '';
+        return `${sym}${converted.toFixed(2)}`;
+    }
+
+    function calculateBalanceUSD() {
+        let totalIncome = 0, totalExpense = 0;
+        transactions.forEach(tx => {
+            if (tx.type === 'income') totalIncome += tx.amount;
+            else totalExpense += tx.amount;
+        });
+        return totalIncome - totalExpense;
+    }
+
+    function renderTransactionsList() {
+        if (!transactionsContainer) return;
+        if (transactions.length === 0) {
+            transactionsContainer.innerHTML = '<div class="empty-message">📭 Нет операций, добавьте первую</div>';
+            return;
+        }
+        const sorted = [...transactions].sort((a,b) => new Date(b.date) - new Date(a.date));
+        transactionsContainer.innerHTML = sorted.map(tx => {
+            const amountUSD = tx.amount;
+            const formattedAmount = formatMoney(amountUSD);
+            const sign = tx.type === 'income' ? '+' : '-';
+            const colorClass = tx.type === 'income' ? 'income' : 'expense';
+            const categoryIcon = tx.category || (tx.type === 'income' ? '💰' : '📌');
+            return `
+                <div class="transaction-item ${colorClass}" data-id="${tx.id}">
+                    <div class="transaction-info">
+                        <div class="transaction-title">${escapeHtml(tx.title)}</div>
+                        <div class="transaction-meta">
+                            <span>${categoryIcon} ${tx.category || (tx.type === 'income' ? 'Доход' : 'Без категории')}</span>
+                            <span>📅 ${tx.date}</span>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span class="transaction-amount" style="color: ${tx.type === 'income' ? 'var(--income-color)' : 'var(--expense-color)'}">${sign} ${formattedAmount}</span>
+                        <button class="delete-btn" data-id="${tx.id}">✕</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        document.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.removeEventListener('click', deleteHandler);
+            btn.addEventListener('click', deleteHandler);
+        });
+    }
+
+    function deleteHandler(e) {
+        e.stopPropagation();
+        const id = Number(e.currentTarget.getAttribute('data-id'));
+        deleteTransactionById(id);
+    }
+
+    function deleteTransactionById(id) {
+        transactions = transactions.filter(t => t.id !== id);
+        saveToLocalStorage();
+        updateAllUI();
+    }
+
+    function updateBalanceUI() {
+        const balanceUSD = calculateBalanceUSD();
+        balanceSpan.innerText = formatMoney(balanceUSD);
+    }
+
+    function aggregateExpensesByCategory() {
+        const expensesByCat = new Map();
+        transactions.forEach(tx => {
+            if (tx.type === 'expense') {
+                const cat = tx.category || 'Прочее';
+                expensesByCat.set(cat, (expensesByCat.get(cat) || 0) + tx.amount);
+            }
+        });
+        return expensesByCat;
+    }
+
+    function updateChart() {
+        const categoryMap = aggregateExpensesByCategory();
+        const categories = Array.from(categoryMap.keys());
+        const amounts = categories.map(cat => categoryMap.get(cat));
+        
+        if (expenseChartInstance) expenseChartInstance.destroy();
+        const ctx = document.getElementById('expenseChart').getContext('2d');
+        if (categories.length === 0) {
+            expenseChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: { labels: ['Нет расходов'], datasets: [{ data: [1], backgroundColor: ['#94a3b8'] }] },
+                options: { plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: () => 'Добавьте расходы' } } } }
+            });
+            return;
+        }
+        expenseChartInstance = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: categories,
+                datasets: [{
+                    data: amounts,
+                    backgroundColor: ['#4361ee', '#e74c3c', '#f39c12', '#2ecc71', '#9b59b6', '#1abc9c', '#e67e22', '#3498db'],
+                    borderWidth: 0,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: getComputedStyle(document.body).getPropertyValue('--text-primary') } },
+                    tooltip: { callbacks: { label: (ctx) => `${ctx.label}: $${ctx.raw.toFixed(2)} USD` } }
+                }
+            }
+        });
+    }
+
+    function updateAllUI() {
+        renderTransactionsList();
+        updateBalanceUI();
+        updateChart();
+    }
+
+    function saveToLocalStorage() {
+        localStorage.setItem('expense_tracker_transactions', JSON.stringify(transactions));
+    }
+
+    function loadFromLocalStorage() {
+        const stored = localStorage.getItem('expense_tracker_transactions');
+        if (stored) {
+            transactions = JSON.parse(stored);
+            transactions = transactions.map(t => ({ ...t, date: t.date || new Date().toISOString().split('T')[0] }));
+        } else {
+            transactions = [
+                { id: Date.now()+1, title: 'Продукты', amount: 45.30, category: 'Еда', type: 'expense', date: new Date().toISOString().split('T')[0] },
+                { id: Date.now()+2, title: 'Зарплата', amount: 1250, category: 'Зарплата', type: 'income', date: new Date().toISOString().split('T')[0] },
+                { id: Date.now()+3, title: 'Такси', amount: 12.5, category: 'Транспорт', type: 'expense', date: new Date().toISOString().split('T')[0] },
+                { id: Date.now()+4, title: 'Фриланс', amount: 320, category: 'Фриланс', type: 'income', date: new Date().toISOString().split('T')[0] }
+            ];
+            saveToLocalStorage();
+        }
+    }
+
+    function addTransaction(title, amount, type, category, date) {
+        if (!title.trim() || isNaN(amount) || amount <= 0) return false;
+        const finalCategory = category; // уже приходит выбранная категория
+        const newTx = {
+            id: Date.now(),
+            title: title.trim(),
+            amount: parseFloat(amount),
+            type: type,
+            category: finalCategory,
+            date: date || new Date().toISOString().split('T')[0]
+        };
+        transactions.push(newTx);
+        saveToLocalStorage();
+        updateAllUI();
+        return true;
+    }
+
+    async function fetchExchangeRates() {
+        try {
+            const response = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            currentRates = {
+                USD: 1,
+                EUR: data.rates.EUR || 0.92,
+                RUB: data.rates.RUB || 92,
+                KZT: data.rates.KZT || 460
+            };
+        } catch (err) {
+            console.warn('Используем fallback курсы');
+            currentRates = { USD: 1, EUR: 0.92, RUB: 92, KZT: 460 };
+        } finally {
+            updateBalanceUI();
+            renderTransactionsList();
+        }
+    }
+
+    function setDisplayCurrency(currency) {
+        displayCurrency = currency;
+        updateBalanceUI();
+        renderTransactionsList();
+    }
+
+    function initTheme() {
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme === 'dark') {
+            document.body.classList.add('dark');
+            themeToggle.textContent = '☀️';
+        } else {
+            document.body.classList.remove('dark');
+            themeToggle.textContent = '🌙';
+        }
+    }
+    function toggleTheme() {
+        if (document.body.classList.contains('dark')) {
+            document.body.classList.remove('dark');
+            localStorage.setItem('theme', 'light');
+            themeToggle.textContent = '🌙';
+        } else {
+            document.body.classList.add('dark');
+            localStorage.setItem('theme', 'dark');
+            themeToggle.textContent = '☀️';
+        }
+        updateChart();
+    }
+
+    function showMainScreen() {
+        mainScreen.classList.remove('screen--hidden');
+        addScreen.classList.add('screen--hidden');
+        updateAllUI();
+    }
+    function showAddScreen() {
+        // при открытии экрана добавления установить категории по умолчанию (расход)
+        const currentType = document.getElementById('txType').value;
+        updateCategorySelectByType(currentType);
+        mainScreen.classList.add('screen--hidden');
+        addScreen.classList.remove('screen--hidden');
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        });
+    }
+
+    function handleFormSubmit(e) {
+        e.preventDefault();
+        const title = document.getElementById('txTitle').value;
+        let amount = parseFloat(document.getElementById('txAmount').value);
+        const type = document.getElementById('txType').value;
+        const category = document.getElementById('txCategory').value;
+        let date = document.getElementById('txDate').value;
+        if (!date) date = new Date().toISOString().split('T')[0];
+        if (isNaN(amount) || amount <= 0) {
+            alert('Введите корректную сумму (>0)');
+            return;
+        }
+        if (addTransaction(title, amount, type, category, date)) {
+            document.getElementById('txTitle').value = '';
+            document.getElementById('txAmount').value = '';
+            document.getElementById('txType').value = 'expense';
+            updateCategorySelectByType('expense');
+            document.getElementById('txDate').value = '';
+            showMainScreen();
+        } else {
+            alert('Заполните название и сумму');
+        }
+    }
+
+    async function init() {
+        loadFromLocalStorage();
+        await fetchExchangeRates();
+        initTheme();
+        setDisplayCurrency('USD');
+        currencySwitcher.value = 'USD';
+        updateAllUI();
+        
+        showAddBtn.addEventListener('click', showAddScreen);
+        cancelAddBtn.addEventListener('click', showMainScreen);
+        transactionForm.addEventListener('submit', handleFormSubmit);
+        currencySwitcher.addEventListener('change', (e) => setDisplayCurrency(e.target.value));
+        themeToggle.addEventListener('click', toggleTheme);
+        
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'expense_tracker_transactions') {
+                loadFromLocalStorage();
+                updateAllUI();
+            }
+        });
+    }
+    
+    init();
+</script>
+</body>
+</html>
